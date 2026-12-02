@@ -1,17 +1,31 @@
-name: Buil APK
+name: Build EDITS APK
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
   workflow_dispatch:
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract zip
+        with:
+          fetch-depth: 0
+      - name: Extract newest zip
         run: |
-          if [ -f MERVOLT-EDITS-v2.zip ]; then unzip -o MERVOLT-EDITS-v2.zip; else unzip -o MERVOLT-EDITS.zip; fi
-          ls -R | head -40
+          ZIP=""; BEST=0
+          for f in *.zip; do
+            [ -f "$f" ] || continue
+            t=$(git log -1 --format=%ct -- "$f")
+            echo "Hita: $f"
+            if [ "$t" -ge "$BEST" ]; then BEST=$t; ZIP="$f"; fi
+          done
+          if [ -z "$ZIP" ]; then echo "Tsy misy .zip"; exit 1; fi
+          echo "=== MAMPIASA: $ZIP ==="
+          rm -rf _src && mkdir _src
+          unzip -o -q "$ZIP" -d _src
+          GF=$(find _src -name settings.gradle.kts -not -path '*/__MACOSX/*' | head -1)
+          if [ -z "$GF" ]; then echo "Tsy hita ny settings.gradle.kts"; exit 1; fi
+          echo "ROOT=$(dirname "$GF")" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -20,8 +34,11 @@ jobs:
         with:
           gradle-version: 8.7
       - name: Build debug APK
-        run: gradle assembleDebug
+        working-directory: ${{ env.ROOT }}
+        run: gradle assembleDebug --stacktrace
+      - name: List APK
+        run: find . -name "*.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: MervoltEdits-apk-build${{ github.run_number }}
-          path: "**/*.apk"
+          path: ${{ env.ROOT }}/app/build/outputs/apk/debug/*.apk
